@@ -1,0 +1,294 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Süreli Liste SaaS</title>
+  <style>
+    * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    body { background: #f4f6f8; color: #222; margin: 0; padding: 20px; }
+    .container { max-width: 900px; margin: 0 auto; background: #fff; padding: 30px; border-radius: 10px; box-shadow: 0 4px 12px rgba(0,0,0,0.06); }
+    h1, h2 { margin-top: 0; color: #111; }
+    .header { display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #eee; padding-bottom: 15px; margin-bottom: 20px; flex-wrap: wrap; gap: 10px; }
+    .badge { display: inline-block; padding: 6px 12px; border-radius: 20px; font-size: 13px; font-weight: 600; background: #e8f4fd; color: #0066cc; }
+    .badge.warn { background: #fff3cd; color: #856404; }
+    .badge.danger { background: #f8d7da; color: #721c24; }
+    .badge.success { background: #d4edda; color: #155724; }
+    .inline-form { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 20px; background: #fafafa; padding: 15px; border-radius: 8px; border: 1px solid #eee; }
+    input, select, button { padding: 10px 14px; border: 1px solid #ccc; border-radius: 6px; font-size: 14px; }
+    input, select { flex: 1; min-width: 140px; }
+    button { background: #111; color: #fff; border: none; cursor: pointer; font-weight: 600; }
+    button:hover { background: #333; }
+    button.secondary { background: #6c757d; }
+    button.danger { background: #dc3545; }
+    button.test-btn { background: #0d6efd; }
+    table { width: 100%; border-collapse: collapse; margin-top: 10px; }
+    th, td { text-align: left; padding: 12px; border-bottom: 1px solid #eee; font-size: 14px; }
+    th { background: #fafafa; color: #555; }
+    .actions { display: flex; gap: 6px; }
+    .actions button { padding: 5px 10px; border-radius: 4px; font-size: 12px; }
+    .btn-next { background: #e8f4fd; color: #0066cc; }
+    .btn-del { background: #f8d7da; color: #721c24; }
+    .toolbar { display: flex; gap: 10px; margin-top: 25px; padding-top: 15px; border-top: 1px solid #eee; flex-wrap: wrap; }
+    .setup-box { max-width: 480px; margin: 40px auto; text-align: center; }
+    .setup-box form { display: flex; flex-direction: column; gap: 12px; text-align: left; }
+    .hidden { display: none; }
+    .empty { text-align: center; color: #888; padding: 25px; }
+  </style>
+</head>
+<body>
+  <div id="setupView" class="container setup-box">
+    <h1>Yeni Liste Kurulumu</h1>
+    <p style="color:#666; font-size:14px;">Klinik veya restoran için süreli, tek seferlik liste oluşturun.</p>
+    <form id="setupForm">
+      <label>İşletme Adı</label>
+      <input type="text" id="businessName" placeholder="Örn: Deniz Diş Kliniği" required />
+      <label>İşletme Tipi</label>
+      <select id="businessType">
+        <option value="clinic">Klinik (Hasta / Randevu)</option>
+        <option value="restaurant">Restoran (Müşteri / Masa)</option>
+      </select>
+      <label>Kiralama Süresi (Gün)</label>
+      <input type="number" id="rentDays" value="7" min="1" max="365" required />
+      <button type="submit">Sistemi Başlat</button>
+    </form>
+  </div>
+
+  <div id="expiredView" class="container setup-box hidden">
+    <h1 style="color:#721c24;">Lisans Süresi Doldu</h1>
+    <p style="color:#555;">Bu işletme için tanımlanan tek seferlik kullanım süresi sona ermiştir. Liste arşive alınmıştır.</p>
+    <p style="font-size:13px; color:#888;">Yönetici olarak yeni bir kiralama başlatmak için sistemi sıfırlayabilirsiniz.</p>
+    <button id="expiredResetBtn" class="danger">Sistemi Sıfırla ve Yeni Kurulum Yap</button>
+  </div>
+
+  <div id="dashboardView" class="container hidden">
+    <div class="header">
+      <div>
+        <h1 id="headerTitle">İşletme</h1>
+        <span id="modeBadge" class="badge">Klinik Modu</span>
+      </div>
+      <div style="text-align:right;">
+        <span id="remainingBadge" class="badge warn">Kalan Süre: -</span>
+        <div id="totalCount" style="font-size:12px; color:#777; margin-top:4px;">Toplam Kayıt: 0</div>
+      </div>
+    </div>
+
+    <form id="addForm" class="inline-form">
+      <input type="text" id="customerName" placeholder="Ad Soyad" required />
+      <input type="text" id="contact" placeholder="Telefon (Opsiyonel)" />
+      <input type="text" id="detail" placeholder="İşlem / Not" required />
+      <button type="submit">+ Listeye Ekle</button>
+    </form>
+
+    <table>
+      <thead>
+        <tr>
+          <th>#</th>
+          <th id="thName">Müşteri</th>
+          <th>İletişim</th>
+          <th id="thDetail">Detay</th>
+          <th>Durum</th>
+          <th>İşlem</th>
+        </tr>
+      </thead>
+      <tbody id="entriesBody"></tbody>
+    </table>
+
+    <div class="toolbar">
+      <button id="seedBtn" class="test-btn">Sahte Veri ile Test Et (5 Kayıt Ekle)</button>
+      <button id="expireNowBtn" class="secondary">Süre Bitişini Test Et</button>
+      <button id="resetBtn" class="danger" style="margin-left:auto;">Sistemi Sıfırla (Geri Al)</button>
+    </div>
+  </div>
+
+  <script>
+    const CONFIG_KEY = "sureli_liste_config";
+    const ENTRIES_KEY = "sureli_liste_entries";
+
+    const setupView = document.getElementById("setupView");
+    const expiredView = document.getElementById("expiredView");
+    const dashboardView = document.getElementById("dashboardView");
+
+    function loadConfig() {
+      const raw = localStorage.getItem(CONFIG_KEY);
+      return raw ? JSON.parse(raw) : null;
+    }
+
+    function saveConfig(config) {
+      localStorage.setItem(CONFIG_KEY, JSON.stringify(config));
+    }
+
+    function loadEntries() {
+      const raw = localStorage.getItem(ENTRIES_KEY);
+      return raw ? JSON.parse(raw) : [];
+    }
+
+    function saveEntries(entries) {
+      localStorage.setItem(ENTRIES_KEY, JSON.stringify(entries));
+    }
+
+    function formatRemaining(expiresAt) {
+      const diffMs = new Date(expiresAt).getTime() - Date.now();
+      if (diffMs <= 0) return "Süre Doldu";
+      const totalMinutes = Math.floor(diffMs / 60000);
+      const days = Math.floor(totalMinutes / (60 * 24));
+      const hours = Math.floor((totalMinutes % (60 * 24)) / 60);
+      const minutes = totalMinutes % 60;
+      return `${days}g ${hours}s ${minutes}dk`;
+    }
+
+    function render() {
+      const config = loadConfig();
+      setupView.classList.add("hidden");
+      expiredView.classList.add("hidden");
+      dashboardView.classList.add("hidden");
+
+      if (!config) {
+        setupView.classList.remove("hidden");
+        return;
+      }
+
+      if (Date.now() > new Date(config.expiresAt).getTime()) {
+        expiredView.classList.remove("hidden");
+        return;
+      }
+
+      dashboardView.classList.remove("hidden");
+      const isClinic = config.businessType === "clinic";
+      document.getElementById("headerTitle").textContent = config.businessName;
+      document.getElementById("modeBadge").textContent = isClinic ? "Klinik Modu" : "Restoran Modu";
+      document.getElementById("remainingBadge").textContent = "Kalan Süre: " + formatRemaining(config.expiresAt);
+      document.getElementById("customerName").placeholder = isClinic ? "Hasta Adı Soyadı" : "Müşteri Adı";
+      document.getElementById("detail").placeholder = isClinic ? "İşlem / Doktor" : "Kişi Sayısı / Masa";
+      document.getElementById("thName").textContent = isClinic ? "Hasta" : "Müşteri";
+      document.getElementById("thDetail").textContent = isClinic ? "İşlem / Not" : "Masa / Detay";
+
+      const entries = loadEntries();
+      document.getElementById("totalCount").textContent = "Toplam Kayıt: " + entries.length;
+      const tbody = document.getElementById("entriesBody");
+      tbody.innerHTML = "";
+
+      if (entries.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="6" class="empty">Liste henüz boş. Yukarıdan kayıt ekleyebilir veya alttan sahte veri yükleyebilirsiniz.</td></tr>';
+        return;
+      }
+
+      entries.forEach((row, index) => {
+        const tr = document.createElement("tr");
+        let badgeClass = "warn";
+        if (row.status === "İşlemde") badgeClass = "";
+        if (row.status === "Tamamlandı") badgeClass = "success";
+
+        tr.innerHTML = `
+          <td>${index + 1}</td>
+          <td><strong>${row.customerName}</strong></td>
+          <td>${row.contact || "-"}</td>
+          <td>${row.detail}</td>
+          <td><span class="badge ${badgeClass}">${row.status}</span></td>
+          <td class="actions">
+            ${row.status !== "Tamamlandı" ? `<button class="btn-next" data-action="advance" data-id="${row.id}">İlerlet &rarr;</button>` : ""}
+            <button class="btn-del" data-action="delete" data-id="${row.id}">Sil</button>
+          </td>
+        `;
+        tbody.appendChild(tr);
+      });
+    }
+
+    document.getElementById("setupForm").addEventListener("submit", (e) => {
+      e.preventDefault();
+      const name = document.getElementById("businessName").value.trim() || "İşletme";
+      const type = document.getElementById("businessType").value;
+      const days = Math.max(1, parseInt(document.getElementById("rentDays").value, 10) || 7);
+      const expiresAt = new Date(Date.now() + days * 24 * 60 * 60 * 1000).toISOString();
+      saveConfig({ businessName: name, businessType: type, expiresAt });
+      saveEntries([]);
+      render();
+    });
+
+    document.getElementById("addForm").addEventListener("submit", (e) => {
+      e.preventDefault();
+      const config = loadConfig();
+      if (!config || Date.now() > new Date(config.expiresAt).getTime()) return render();
+      const entries = loadEntries();
+      entries.unshift({
+        id: Date.now() + Math.floor(Math.random() * 1000),
+        customerName: document.getElementById("customerName").value.trim(),
+        contact: document.getElementById("contact").value.trim(),
+        detail: document.getElementById("detail").value.trim(),
+        status: "Bekliyor"
+      });
+      saveEntries(entries);
+      e.target.reset();
+      render();
+    });
+
+    document.getElementById("entriesBody").addEventListener("click", (e) => {
+      const btn = e.target.closest("button");
+      if (!btn) return;
+      const id = Number(btn.dataset.id);
+      const action = btn.dataset.action;
+      let entries = loadEntries();
+
+      if (action === "advance") {
+        entries = entries.map((row) => {
+          if (row.id !== id) return row;
+          return { ...row, status: row.status === "Bekliyor" ? "İşlemde" : "Tamamlandı" };
+        });
+      } else if (action === "delete") {
+        entries = entries.filter((row) => row.id !== id);
+      }
+      saveEntries(entries);
+      render();
+    });
+
+    document.getElementById("seedBtn").addEventListener("click", () => {
+      const config = loadConfig();
+      if (!config || Date.now() > new Date(config.expiresAt).getTime()) return render();
+      const names = ["Ayşe Yılmaz", "Mehmet Kaya", "Zeynep Demir", "Can Öztürk", "Elif Şahin", "Burak Arslan"];
+      const clinicDetails = ["Genel Muayene", "Diş Kontrolü", "Aşı / Takip", "Kan Tahlili", "Kontrol Randevusu"];
+      const restDetails = ["2 Kişi - Teras", "4 Kişi - İç Mekan", "3 Kişi - Pencere", "6 Kişi - Bahçe", "2 Kişi - Bar"];
+      const entries = loadEntries();
+
+      for (let i = 0; i < 5; i++) {
+        const name = names[Math.floor(Math.random() * names.length)];
+        const phone = `05${Math.floor(10 + Math.random() * 49)} ${Math.floor(100 + Math.random() * 899)} ${Math.floor(10 + Math.random() * 89)} ${Math.floor(10 + Math.random() * 89)}`;
+        const pool = config.businessType === "clinic" ? clinicDetails : restDetails;
+        const detail = pool[Math.floor(Math.random() * pool.length)];
+        entries.unshift({
+          id: Date.now() + i + Math.floor(Math.random() * 10000),
+          customerName: name,
+          contact: phone,
+          detail,
+          status: "Bekliyor"
+        });
+      }
+      saveEntries(entries);
+      render();
+    });
+
+    document.getElementById("expireNowBtn").addEventListener("click", () => {
+      const config = loadConfig();
+      if (!config) return;
+      config.expiresAt = new Date(Date.now() - 5 * 60 * 1000).toISOString();
+      saveConfig(config);
+      render();
+    });
+
+    function resetAll() {
+      localStorage.removeItem(CONFIG_KEY);
+      localStorage.removeItem(ENTRIES_KEY);
+      render();
+    }
+
+    document.getElementById("resetBtn").addEventListener("click", resetAll);
+    document.getElementById("expiredResetBtn").addEventListener("click", resetAll);
+
+    setInterval(() => {
+      const config = loadConfig();
+      if (config) render();
+    }, 30000);
+
+    render();
+  </script>
+</body>
+</html>
